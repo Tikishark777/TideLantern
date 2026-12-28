@@ -58,7 +58,7 @@ The curve and the harbor gauge are smoothed between highs and lows. They are not
 | --- | --- |
 | [30-pin ESP32 dev board](https://www.amazon.com/dp/B0DF2YJSHN) | ESP-WROOM-32 |
 | [Two GC9A01 round 1.28" displays](https://www.amazon.com/dp/B0B7TFRNN1) | 240 x 240, 7 pin |
-| [30-pin ESP32 GPIO breakout board](https://www.amazon.com/dp/B0BNQ85GF3) | Optional. Screw terminals, so no soldering |
+| [30-pin ESP32 GPIO breakout board](https://www.amazon.com/dp/B0BNQ85GF3) | Screw terminals, so no soldering. Needed for the TikiShark case |
 | Jumper wires or soldered leads | To connect the displays |
 | USB cable | It has to carry data, not just power |
 
@@ -76,6 +76,14 @@ Both displays share the same SCL and SDA pins. Each has its own RES, DC and CS p
 | DC | GPIO 17 (TX2) | GPIO 2 |
 | CS | GPIO 16 (RX2) | GPIO 5 |
 
+## The case (optional)
+
+The software runs on the bare boards, so any housing will do. I designed the TikiShark clock case to hold them: one body with swappable faceplates, including a TideLantern plate. The plates come thin or thick, in one color or three, so pick whichever you like. It will be on MakerWorld.
+
+![The TikiShark clock case with the TideLantern faceplate (render)](case.png)
+
+The case needs the 30-pin screw-terminal breakout board, because its rails hold that board.
+
 ## Setting it up
 
 1. Open the [install page](https://tikishark777.github.io/TideLantern/) in Chrome or Edge on a computer, plug in the ESP32 and press the install button.
@@ -89,7 +97,7 @@ Both displays share the same SCL and SDA pins. Each has its own RES, DC and CS p
 
 - **The router was slow to come back after a power cut.** Nothing to do. The clock keeps trying.
 - **You changed routers.** After about a minute offline the setup network comes back. Join it and pick the new network.
-- **You forgot the page password.** Hold the BOOT button on the board for five seconds.
+- **You forgot the page password.** Hold the BOOT button on the board for five seconds. In the TikiShark case, take off the rear panel first.
 - **A screen looks tilted.** Use Screen alignment on the Screens tab.
 
 ## Updating an earlier version
@@ -117,4 +125,4 @@ Tides come from [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/), weather and m
 
 Created by John Christensen ([@Tikishark777](https://github.com/Tikishark777)) and released under the [MIT license](LICENSE).
 
-The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The printed housing is [TopherPrints' SkyOrb model](https://makerworld.com/en/models/2959706-aviation-desk-clock-project-skyorb#profileId-3317442), under its own license.
+The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The TikiShark clock case is my own design.
