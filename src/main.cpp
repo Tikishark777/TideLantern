@@ -1,5 +1,5 @@
 /*
- * TideLantern v2.0.0 - tides, marine conditions and a clock on two round screens.
+ * TideLantern v2.1.0 - tides, marine conditions and a clock on two round screens.
  * John Christensen (@Tikishark777). MIT License.
  * Pin layout follows GulfCoastMaker's SkyOrb.
  * Data: NOAA CO-OPS predictions, Open-Meteo forecasts, OpenStreetMap place search.
@@ -22,8 +22,8 @@
 #include "views.h"
 #include "web_ui.h"
 
-static const char VERSION[] = "2.0.0";
-static const char AGENT[] = "TideLantern/2.0.0 (+https://github.com/Tikishark777/TideLantern)";
+static const char VERSION[] = "2.1.0";
+static const char AGENT[] = "TideLantern/2.1.0 (+https://github.com/Tikishark777/TideLantern)";
 
 static Adafruit_GC9A01A rightTft(5, 2, 4);     // CS, DC, RES
 static Adafruit_GC9A01A leftTft(16, 17, 21);
@@ -51,7 +51,7 @@ static Settings snapshot() {
 
 // ==== Drawing ====
 static BandCanvas band;
-static int brightness = 100;
+static int brightness = 100, colourScheme = 0;
 static int tiltLeft = 0, tiltRight = 0;
 static constexpr int TILT_MAX = 10, TILT_STRIP = 24, TILT_WINDOW = 3 * TILT_STRIP;
 static uint16_t *tiltBuffer = nullptr;  // only claimed if a screen is tilted
@@ -68,6 +68,10 @@ static inline void dimPixels(uint16_t *px, int count) {
 }
 static inline uint32_t spread(uint16_t c) { return (c | ((uint32_t)c << 16)) & 0x07E0F81F; }
 static inline uint32_t mix(uint32_t a, uint32_t b, uint32_t f) { return ((a * (32 - f) + b * f) >> 5) & 0x07E0F81F; }
+static inline void finishPixels(uint16_t *px, int count) {
+  tint(px, count, colourScheme);
+  dimPixels(px, count);
+}
 // Strip-by-strip drawing turned about the centre of the screen. The last three
 // strips are kept so that each finished row can be sampled from them.
 template <typename Draw>
@@ -98,7 +102,7 @@ static void presentTilted(Adafruit_GC9A01A &tft, Draw draw, int degrees) {
         line[col] = (uint16_t)(v | (v >> 16));
       }
       if (row % ROWS == ROWS - 1) {
-        dimPixels(out, SIZE * ROWS);
+        finishPixels(out, SIZE * ROWS);
         tft.drawRGBBitmap(0, row - ROWS + 1, out, SIZE, ROWS);
       }
     }
@@ -111,7 +115,7 @@ static void present(Adafruit_GC9A01A &tft, Draw draw) {
   for (int16_t top = 0; top < BandCanvas::SIZE; top += BandCanvas::ROWS) {
     band.startBand(top);
     draw(band);
-    dimPixels(band.pixels(), BandCanvas::SIZE * BandCanvas::ROWS);
+    finishPixels(band.pixels(), BandCanvas::SIZE * BandCanvas::ROWS);
     tft.drawRGBBitmap(0, top, band.pixels(), BandCanvas::SIZE, BandCanvas::ROWS);
   }
 }
@@ -180,7 +184,7 @@ static void savePrefs() {
   prefs.putString("station", s.station); prefs.putDouble("lat", s.lat); prefs.putDouble("lon", s.lon);
   prefs.putInt("view2", s.view); prefs.putInt("rotation", s.rotation); prefs.putInt("period", s.rotateSeconds);
   prefs.putUChar("units", s.units); prefs.putUChar("date", s.dateStyle); prefs.putUChar("tzstyle", s.tzStyle);
-  prefs.putUChar("clktheme", s.clockTheme); prefs.putUChar("rtTheme", s.rightTheme);
+  prefs.putUChar("face", s.clockFace); prefs.putUChar("scheme", s.scheme);
   prefs.putBool("clock24", s.clock24); prefs.putBool("seconds", s.seconds); prefs.putBool("leadzero", s.leadingZero);
   prefs.putBool("motion", s.motion); prefs.putBool("clkwx", s.clockWeather); prefs.putBool("model", s.modelTides);
   prefs.putBool("night", s.nightOn); prefs.putInt("nstart", s.nightStart); prefs.putInt("nend", s.nightEnd);
@@ -202,8 +206,10 @@ static void loadPrefs() {
   }
   s.rotateSeconds = constrain(prefs.getInt("period", 20), 10, 60);
   s.units = constrain(prefs.getUChar("units", 0), 0, 1); s.dateStyle = constrain(prefs.getUChar("date", 0), 0, 3);
-  s.tzStyle = constrain(prefs.getUChar("tzstyle", 0), 0, 2); s.clockTheme = constrain(prefs.getUChar("clktheme", 0), 0, 2);
-  s.rightTheme = constrain(prefs.getUChar("rtTheme", 0), 0, 2);
+  s.tzStyle = constrain(prefs.getUChar("tzstyle", 0), 0, 2);
+  // Anyone who had the old Minimal look gets the new Simple face.
+  s.clockFace = constrain(prefs.getUChar("face", prefs.getUChar("clktheme", 0) == 2 ? FACE_SIMPLE : FACE_HARBOR), 0, FACE_COUNT - 1);
+  s.scheme = constrain(prefs.getUChar("scheme", 0), 0, 2);
   s.clock24 = prefs.getBool("clock24", false); s.seconds = prefs.getBool("seconds", false);
   s.leadingZero = prefs.getBool("leadzero", false); s.motion = prefs.getBool("motion", true);
   s.clockWeather = prefs.getBool("clkwx", true); s.modelTides = prefs.getBool("model", true);
@@ -478,7 +484,7 @@ static void sendState() {
   d["siteName"] = s.site; d["lat"] = s.lat; d["lon"] = s.lon; d["station"] = s.station; d["modelTides"] = s.modelTides;
   d["view"] = s.view; d["rotation"] = s.rotation; d["rotateSeconds"] = s.rotateSeconds;
   d["units"] = s.units; d["dateStyle"] = s.dateStyle; d["tzStyle"] = s.tzStyle;
-  d["clockTheme"] = s.clockTheme; d["rightTheme"] = s.rightTheme; d["clock24"] = s.clock24;
+  d["clockFace"] = s.clockFace; d["scheme"] = s.scheme; d["clock24"] = s.clock24;
   d["seconds"] = s.seconds; d["leadingZero"] = s.leadingZero; d["motion"] = s.motion; d["clockWeather"] = s.clockWeather;
   d["nightOn"] = s.nightOn; d["nightStart"] = hhmm(s.nightStart); d["nightEnd"] = hhmm(s.nightEnd);
   d["nightLevel"] = s.nightLevel; d["tiltLeft"] = tiltLeft; d["tiltRight"] = tiltRight;
@@ -540,8 +546,8 @@ static void saveSettings() {
   if (s.view == VIEW_ROTATE && !s.rotation) { fail("Tick at least one view to rotate"); return; }
   s.rotateSeconds = pick("rotateSeconds", s.rotateSeconds, 10, 60);
   s.units = pick("units", s.units, 0, 1); s.dateStyle = pick("dateStyle", s.dateStyle, 0, 3);
-  s.tzStyle = pick("tzStyle", s.tzStyle, 0, 2); s.clockTheme = pick("clockTheme", s.clockTheme, 0, 2);
-  s.rightTheme = pick("rightTheme", s.rightTheme, 0, 2);
+  s.tzStyle = pick("tzStyle", s.tzStyle, 0, 2); s.clockFace = pick("clockFace", s.clockFace, 0, FACE_COUNT - 1);
+  s.scheme = pick("scheme", s.scheme, 0, 2);
   s.clock24 = flag("clock24", s.clock24); s.seconds = flag("seconds", s.seconds);
   s.leadingZero = flag("leadingZero", s.leadingZero); s.motion = flag("motion", s.motion);
   s.clockWeather = flag("clockWeather", s.clockWeather); s.nightOn = flag("nightOn", s.nightOn);
@@ -687,6 +693,7 @@ static void updateScreens() {
   const int level = brightnessFor(now, s);
   const bool relight = level != brightness;
   brightness = level;
+  colourScheme = s.scheme;
   if (WiFi.status() == WL_CONNECTED) lastOnline = ms;
   const bool needSetup = apMode && WiFi.status() != WL_CONNECTED && (!s.ssid.length() || ms - lastOnline > 120000UL);
 
@@ -694,9 +701,9 @@ static void updateScreens() {
   // Moving pictures refresh quickly; still ones only when something changes.
   const uint32_t every = s.motion ? 180UL : 20000UL;
   const bool drawRightNow = force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
-  const bool moving = s.motion && s.clockTheme == THEME_COASTAL;
+  const bool moving = s.motion && s.clockFace == FACE_HARBOR;
   const bool drawLeftNow = force || relight || ((uint32_t)now != lastSecond && (s.seconds || now % 60 == 0 || ms - lastLeft >= 5000)) ||
-                           (moving && ms - lastLeft >= 250);
+                           (moving && ms - lastLeft >= 300);
   if (!drawRightNow && !drawLeftNow) return;
 
   xSemaphoreTake(guard, portMAX_DELAY);

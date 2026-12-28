@@ -9,14 +9,15 @@ enum View : uint8_t {
   VIEW_TIDES, VIEW_MARINE, VIEW_GAUGE, VIEW_TEMPS, VIEW_LOWS, VIEW_MOON, VIEW_DAYLIGHT, VIEW_BARO,
   VIEW_COUNT, VIEW_ROTATE = VIEW_COUNT
 };
-enum Theme : uint8_t { THEME_CLASSIC, THEME_COASTAL, THEME_MINIMAL };
+enum ClockFace : uint8_t { FACE_HARBOR, FACE_DIAL, FACE_SHIP, FACE_SIMPLE, FACE_COUNT };
+enum Scheme : uint8_t { SCHEME_COLOUR, SCHEME_AMBER, SCHEME_RED };
 
 struct Settings {
   String site = "Seattle, WA", ssid = "", password = "", station = "9447130";
   double lat = 47.6026, lon = -122.3393;
   int view = VIEW_ROTATE, rotation = (1 << VIEW_GAUGE) | (1 << VIEW_TIDES) | (1 << VIEW_MARINE), rotateSeconds = 20;
   int units = 0, dateStyle = 0, tzStyle = 0;
-  int clockTheme = 0, rightTheme = 0;
+  int clockFace = FACE_HARBOR, scheme = SCHEME_COLOUR;
   bool clock24 = false, seconds = false, leadingZero = false;
   bool motion = true, clockWeather = true, modelTides = true;
   bool nightOn = false;
