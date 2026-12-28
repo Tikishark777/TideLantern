@@ -535,8 +535,10 @@ inline void viewMarine(Adafruit_GFX &t, const Frame &f) {
   String from = isnan(d.windDegrees) ? String("") : String("From ") + POINTS[((int)lroundf(d.windDegrees / 45)) % 8];
   if (!isnan(d.gustKn)) from += String("   gusts ") + (int)lroundf(d.gustKn);
   center(t, from, 99, 1, p.soft);
-  center(t, isnan(d.waveHeight) ? String("Waves --") : "Waves " + heightText(d.waveHeight, *f.s), 124, 2, p.accent);
-  center(t, "Sea " + tempText(d.seaTemp, *f.s), 150, 1, ink.text);
+  // Sheltered harbors often have no marine forecast, so show only what we have.
+  if (!isnan(d.waveHeight)) center(t, "Waves " + heightText(d.waveHeight, *f.s), 124, 2, p.accent);
+  else if (!isnan(d.airTemp)) center(t, "Air " + tempText(d.airTemp, *f.s), 124, 2, p.accent);
+  if (!isnan(d.seaTemp)) center(t, "Sea " + tempText(d.seaTemp, *f.s), 150, 1, ink.text);
   // The sea on screen grows with the forecast wave height.
   const float metres = isnan(d.waveHeight) ? 0.3f : (f.s->units ? d.waveHeight : d.waveHeight * 0.3048f);
   const int amp = constrain((int)lroundf(2 + metres * 4), 2, 10);
