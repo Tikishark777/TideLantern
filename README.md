@@ -15,6 +15,8 @@ It runs on an ESP32 with two round 1.28 inch displays, and you set it up from yo
 
 ## What it shows
 
+The right screen takes on the style of the clock face you choose.
+
 Pick one view for the right screen, or tick several and let it rotate through them.
 
 - **Harbor gauge:** the screen fills and empties with the tide, with the time left until high or low
@@ -25,6 +27,11 @@ Pick one view for the right screen, or tick several and let it rotate through th
 - **Moon and tides:** the moon phase, and whether bigger or smaller tides are on the way
 - **Daylight:** first light, sunrise, sunset and last light
 - **Barometer:** pressure, and whether it has risen or fallen over three hours
+- **Go times:** you say what tide your beach walk or boat launch needs, and it counts down to the next daylight chance
+- **Tide pool:** creatures appear as the water drops, with rarer ones on very low tides
+- **Live tide:** what the station's sensor reads now, against the prediction (only some NOAA stations have one)
+
+The right screen also interrupts itself for a few minutes at each turn of the tide, and around the biggest high and low of the week when the moon is new or full. With the Living harbor face, a whale passes in spring and autumn, fireworks go up on July 4 and New Year's Eve, and the boat is strung with lights in December. You can switch the surprises off.
 
 Also:
 
@@ -85,7 +92,7 @@ Both displays share the same SCL and SDA pins. Each has its own RES, DC and CS p
 - **You forgot the page password.** Hold the BOOT button on the board for five seconds.
 - **A screen looks tilted.** Use Screen alignment on the Screens tab.
 
-## Updating from version 1
+## Updating an earlier version
 
 Your waterway, Wi-Fi and display choices carry over, as long as you do not let the installer erase the device.
 
