@@ -7,10 +7,19 @@
 
 enum View : uint8_t {
   VIEW_TIDES, VIEW_MARINE, VIEW_GAUGE, VIEW_TEMPS, VIEW_LOWS, VIEW_MOON, VIEW_DAYLIGHT, VIEW_BARO,
-  VIEW_COUNT, VIEW_ROTATE = VIEW_COUNT
+  VIEW_GO, VIEW_POOL, VIEW_LEVEL,
+  VIEW_COUNT, VIEW_ROTATE = VIEW_COUNT,
+  VIEW_MOMENT = 100  // takes over the screen for a turn or a big tide
 };
 enum ClockFace : uint8_t { FACE_HARBOR, FACE_DIAL, FACE_SHIP, FACE_SIMPLE, FACE_COUNT };
 enum Scheme : uint8_t { SCHEME_COLOUR, SCHEME_AMBER, SCHEME_RED };
+enum Visitors : uint8_t { VISIT_AUTO, VISIT_OFF, VISIT_WHALE, VISIT_FIREWORKS, VISIT_LIGHTS };
+enum : uint8_t { SEE_WHALE = 1, SEE_FIREWORKS = 2, SEE_LIGHTS = 4 };
+enum Moment : uint8_t { MOMENT_NONE, MOMENT_HIGH_TURN, MOMENT_LOW_TURN, MOMENT_BIG_HIGH, MOMENT_BIG_LOW };
+
+// "Tell me when I can go": a tide level above or below which something is possible.
+struct GoRule { bool on; String name; bool above; float feet; };
+struct GoWindow { time_t start = 0, end = 0; };
 
 struct Settings {
   String site = "Seattle, WA", ssid = "", password = "", station = "9447130";
@@ -20,6 +29,9 @@ struct Settings {
   int clockFace = FACE_HARBOR, scheme = SCHEME_COLOUR;
   bool clock24 = false, seconds = false, leadingZero = false;
   bool motion = true, clockWeather = true, modelTides = true;
+  GoRule go[2] = {{true, "Beach walk", false, 1.0f}, {false, "Boat launch", true, 6.0f}};
+  bool moments = true;
+  int visitors = VISIT_AUTO;
   bool nightOn = false;
   int nightStart = 22 * 60, nightEnd = 7 * 60, nightLevel = 0;  // 0 dim, 1 very dim, 2 off
 };
@@ -35,6 +47,8 @@ struct Conditions {
   float pressure = NAN, pressureChange = NAN;  // hPa now, and change over three hours
   float pressureTrail[5] = {NAN, NAN, NAN, NAN, NAN};
   int weatherCode = -1;
+  float actual = NAN, predicted = NAN;  // live water level at the station, and what was forecast
+  time_t actualAt = 0;
   uint32_t tideAt = 0, weatherAt = 0;  // millis() of the last good download
 };
 
@@ -136,4 +150,57 @@ inline bool biggerTides(double p) {
 inline int daysToPhase(double p, double target) {
   double d = fmod(target - p + 1.0, 0.5);
   return (int)lround(d * 29.530588853);
+}
+
+// ---- Go times ----
+inline float ruleLevel(const GoRule &r, int units) { return units ? r.feet * 0.3048f : r.feet; }
+// The first stretch in the coming week when the tide is on the wanted side of
+// the level and it is light enough to see.
+inline GoWindow findWindow(const Conditions &d, const GoRule &rule, int units, time_t now, double lat, double lon) {
+  GoWindow w;
+  const float level = ruleLevel(rule, units);
+  for (time_t t = now; t <= now + 7L * 86400; t += 300) {
+    const float h = tideHeightAt(d, t);
+    const bool good = !isnan(h) && (rule.above ? h >= level : h <= level) && sunAltitude(t, lat, lon) > -6;
+    if (good) {
+      if (!w.start) w.start = t;
+      w.end = t;
+    } else if (w.start) break;
+  }
+  return w;
+}
+
+// ---- Moments worth interrupting for ----
+inline Moment momentOf(const Conditions &d, time_t now) {
+  if (d.tideCount < 4) return MOMENT_NONE;
+  float low, high;
+  tideLimits(d, low, high);
+  const double phase = moonPhase(now);
+  for (int i = 0; i < d.tideCount; i++) {
+    const TideEvent &e = d.tides[i];
+    const long away = labs((long)(e.t - now));
+    // The biggest and smallest of the loaded week, near a new or full moon.
+    if (away <= 20 * 60 && biggerTides(phase)) {
+      if (e.kind == 'H' && e.height >= high - 0.001f) return MOMENT_BIG_HIGH;
+      if (e.kind == 'L' && e.height <= low + 0.001f) return MOMENT_BIG_LOW;
+    }
+    if (away <= 3 * 60) return e.kind == 'H' ? MOMENT_HIGH_TURN : MOMENT_LOW_TURN;
+  }
+  return MOMENT_NONE;
+}
+// Which seasonal visitors are in the harbor today.
+inline uint8_t visitorsFor(const Settings &s, time_t now) {
+  if (s.visitors == VISIT_OFF) return 0;
+  if (s.visitors == VISIT_WHALE) return SEE_WHALE;
+  if (s.visitors == VISIT_FIREWORKS) return SEE_FIREWORKS;
+  if (s.visitors == VISIT_LIGHTS) return SEE_LIGHTS;
+  struct tm t;
+  localtime_r(&now, &t);
+  uint8_t see = 0;
+  const int month = (t.tm_mon + (s.lat < 0 ? 6 : 0)) % 12;  // migrations flip south of the equator
+  if (month == 3 || month == 4 || month == 9 || month == 10) see |= SEE_WHALE;
+  const bool party = (t.tm_mon == 6 && t.tm_mday == 4) || (t.tm_mon == 11 && t.tm_mday == 31) || (t.tm_mon == 0 && t.tm_mday == 1);
+  if (party && (t.tm_hour >= 18 || t.tm_hour < 2)) see |= SEE_FIREWORKS;
+  if (t.tm_mon == 11 || (t.tm_mon == 0 && t.tm_mday == 1)) see |= SEE_LIGHTS;
+  return see;
 }

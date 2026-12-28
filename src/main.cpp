@@ -1,5 +1,5 @@
 /*
- * TideLantern v2.1.0 - tides, marine conditions and a clock on two round screens.
+ * TideLantern v3.0.0 - tides, marine conditions and a clock on two round screens.
  * John Christensen (@Tikishark777). MIT License.
  * Pin layout follows GulfCoastMaker's SkyOrb.
  * Data: NOAA CO-OPS predictions, Open-Meteo forecasts, OpenStreetMap place search.
@@ -22,8 +22,8 @@
 #include "views.h"
 #include "web_ui.h"
 
-static const char VERSION[] = "2.1.0";
-static const char AGENT[] = "TideLantern/2.1.0 (+https://github.com/Tikishark777/TideLantern)";
+static const char VERSION[] = "3.0.0";
+static const char AGENT[] = "TideLantern/3.0.0 (+https://github.com/Tikishark777/TideLantern)";
 
 static Adafruit_GC9A01A rightTft(5, 2, 4);     // CS, DC, RES
 static Adafruit_GC9A01A leftTft(16, 17, 21);
@@ -182,7 +182,13 @@ static void savePrefs() {
   const Settings s = snapshot();
   prefs.putString("site", s.site); prefs.putString("ssid", s.ssid); prefs.putString("password", s.password);
   prefs.putString("station", s.station); prefs.putDouble("lat", s.lat); prefs.putDouble("lon", s.lon);
-  prefs.putInt("view2", s.view); prefs.putInt("rotation", s.rotation); prefs.putInt("period", s.rotateSeconds);
+  for (int i = 0; i < 2; i++) {
+    const String k = "go" + String(i);
+    prefs.putBool((k + "on").c_str(), s.go[i].on); prefs.putString((k + "name").c_str(), s.go[i].name);
+    prefs.putBool((k + "up").c_str(), s.go[i].above); prefs.putFloat((k + "ft").c_str(), s.go[i].feet);
+  }
+  prefs.putBool("moments", s.moments); prefs.putUChar("visit", s.visitors);
+  prefs.putInt("view3", s.view); prefs.putInt("rotation", s.rotation); prefs.putInt("period", s.rotateSeconds);
   prefs.putUChar("units", s.units); prefs.putUChar("date", s.dateStyle); prefs.putUChar("tzstyle", s.tzStyle);
   prefs.putUChar("face", s.clockFace); prefs.putUChar("scheme", s.scheme);
   prefs.putBool("clock24", s.clock24); prefs.putBool("seconds", s.seconds); prefs.putBool("leadzero", s.leadingZero);
@@ -195,8 +201,12 @@ static void loadPrefs() {
   Settings &s = settings;
   s.site = prefs.getString("site", s.site); s.ssid = prefs.getString("ssid", ""); s.password = prefs.getString("password", "");
   s.station = prefs.getString("station", s.station); s.lat = prefs.getDouble("lat", s.lat); s.lon = prefs.getDouble("lon", s.lon);
-  if (prefs.isKey("view2")) {
-    s.view = constrain(prefs.getInt("view2"), 0, (int)VIEW_ROTATE);
+  if (prefs.isKey("view3")) {
+    s.view = constrain(prefs.getInt("view3"), 0, (int)VIEW_ROTATE);
+    s.rotation = prefs.getInt("rotation", s.rotation) & ((1 << VIEW_COUNT) - 1);
+  } else if (prefs.isKey("view2")) {  // version 2 numbered "my rotation" as 8
+    const int old = prefs.getInt("view2");
+    s.view = old == 8 ? (int)VIEW_ROTATE : constrain(old, 0, 7);
     s.rotation = prefs.getInt("rotation", s.rotation) & ((1 << VIEW_COUNT) - 1);
   } else if (prefs.isKey("view")) {  // carry over the choice made in version 1
     const int old = prefs.getUChar("view", 2);
@@ -204,6 +214,12 @@ static void loadPrefs() {
     if (old == 2) s.rotation = (1 << VIEW_TIDES) | (1 << VIEW_MARINE);
     if (old == 4) s.rotation = (1 << VIEW_TIDES) | (1 << VIEW_MARINE) | (1 << VIEW_TEMPS);
   }
+  for (int i = 0; i < 2; i++) {
+    const String k = "go" + String(i);
+    s.go[i].on = prefs.getBool((k + "on").c_str(), s.go[i].on); s.go[i].name = prefs.getString((k + "name").c_str(), s.go[i].name);
+    s.go[i].above = prefs.getBool((k + "up").c_str(), s.go[i].above); s.go[i].feet = prefs.getFloat((k + "ft").c_str(), s.go[i].feet);
+  }
+  s.moments = prefs.getBool("moments", true); s.visitors = constrain(prefs.getUChar("visit", 0), 0, (int)VISIT_LIGHTS);
   s.rotateSeconds = constrain(prefs.getInt("period", 20), 10, 60);
   s.units = constrain(prefs.getUChar("units", 0), 0, 1); s.dateStyle = constrain(prefs.getUChar("date", 0), 0, 3);
   s.tzStyle = constrain(prefs.getUChar("tzstyle", 0), 0, 2);
@@ -323,6 +339,37 @@ static bool fetchTides() {
   redraw = true;
   return true;
 }
+// What the station's sensor reads now, next to what was forecast for that minute.
+static void fetchLevel() {
+  const Settings s = snapshot();
+  float actual = NAN, predicted = NAN;
+  time_t at = 0;
+  if (s.station.length()) {
+    const String base = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?application=TideLantern&format=json&datum=MLLW"
+                        "&time_zone=gmt&station=" + s.station + (s.units ? "&units=metric" : "&units=english");
+    JsonDocument doc;
+    if (getJson(base + "&product=water_level&date=latest", doc) && !doc["data"][0]["v"].isNull()) {
+      const char *stamp = doc["data"][0]["t"] | "";
+      const char *value = doc["data"][0]["v"] | "";
+      at = readUTC(stamp);
+      if (at && *value) actual = atof(value);
+      if (!isnan(actual)) {
+        String when = dateStamp(at) + "%20" + String(stamp).substring(11, 16);
+        doc.clear();
+        if (getJson(base + "&product=predictions&interval=6&begin_date=" + when + "&end_date=" + when, doc) &&
+            !doc["predictions"][0]["v"].isNull())
+          predicted = atof(doc["predictions"][0]["v"] | "0");
+      }
+    }
+  }
+  xSemaphoreTake(guard, portMAX_DELAY);
+  if (samePlace(s)) {
+    conditions.actual = actual;
+    conditions.predicted = predicted;
+    conditions.actualAt = at;
+  }
+  xSemaphoreGive(guard);
+}
 static float number(JsonVariant v) { return v.isNull() ? NAN : v.as<float>(); }
 static bool fetchWeather() {
   const Settings s = snapshot();
@@ -382,14 +429,18 @@ static bool fetchWeather() {
 }
 // Runs beside the main loop, so the screens and settings page never wait.
 static void networkTask(void *) {
-  uint32_t tideNext = 0, weatherNext = 0;
+  uint32_t tideNext = 0, weatherNext = 0, levelNext = 0;
   for (;;) {
-    if (fetchWanted) { fetchWanted = false; tideNext = weatherNext = millis(); }
+    if (fetchWanted) { fetchWanted = false; tideNext = weatherNext = levelNext = millis(); }
     if (WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000) {
       if ((int32_t)(millis() - weatherNext) >= 0)
         weatherNext = millis() + (fetchWeather() ? 20UL : 3UL) * 60000UL;
       if ((int32_t)(millis() - tideNext) >= 0)
         tideNext = millis() + (fetchTides() ? 6UL * 60UL : 5UL) * 60000UL;
+      if ((int32_t)(millis() - levelNext) >= 0) {
+        fetchLevel();
+        levelNext = millis() + 10UL * 60000UL;
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(500));
   }
@@ -486,6 +537,13 @@ static void sendState() {
   d["units"] = s.units; d["dateStyle"] = s.dateStyle; d["tzStyle"] = s.tzStyle;
   d["clockFace"] = s.clockFace; d["scheme"] = s.scheme; d["clock24"] = s.clock24;
   d["seconds"] = s.seconds; d["leadingZero"] = s.leadingZero; d["motion"] = s.motion; d["clockWeather"] = s.clockWeather;
+  JsonArray go = d["go"].to<JsonArray>();
+  for (int i = 0; i < 2; i++) {
+    JsonObject g = go.add<JsonObject>();
+    g["on"] = s.go[i].on; g["name"] = s.go[i].name; g["above"] = s.go[i].above;
+    g["level"] = serialized(String(ruleLevel(s.go[i], s.units), 1));
+  }
+  d["moments"] = s.moments; d["visitors"] = s.visitors;
   d["nightOn"] = s.nightOn; d["nightStart"] = hhmm(s.nightStart); d["nightEnd"] = hhmm(s.nightEnd);
   d["nightLevel"] = s.nightLevel; d["tiltLeft"] = tiltLeft; d["tiltRight"] = tiltRight;
   const time_t now = time(nullptr);
@@ -550,6 +608,21 @@ static void saveSettings() {
   s.scheme = pick("scheme", s.scheme, 0, 2);
   s.clock24 = flag("clock24", s.clock24); s.seconds = flag("seconds", s.seconds);
   s.leadingZero = flag("leadingZero", s.leadingZero); s.motion = flag("motion", s.motion);
+  for (int i = 0; i < 2; i++) {
+    const String k = String(i);
+    s.go[i].on = flag(("goOn" + k).c_str(), s.go[i].on);
+    s.go[i].above = flag(("goAbove" + k).c_str(), s.go[i].above);
+    if (server.hasArg("goName" + k)) {
+      String name = server.arg("goName" + k);
+      name.trim();
+      s.go[i].name = name.length() ? name.substring(0, 16) : String("My tide");
+    }
+    if (server.arg("goLevel" + k).length()) {  // sent in the units now chosen
+      const float level = server.arg("goLevel" + k).toFloat();
+      s.go[i].feet = constrain(s.units ? level / 0.3048f : level, -10.0f, 60.0f);
+    }
+  }
+  s.moments = flag("moments", s.moments); s.visitors = pick("visitors", s.visitors, 0, VISIT_LIGHTS);
   s.clockWeather = flag("clockWeather", s.clockWeather); s.nightOn = flag("nightOn", s.nightOn);
   s.nightStart = minutesArg("nightStart", s.nightStart); s.nightEnd = minutesArg("nightEnd", s.nightEnd);
   s.nightLevel = pick("nightLevel", s.nightLevel, 0, 2);
@@ -697,7 +770,16 @@ static void updateScreens() {
   if (WiFi.status() == WL_CONNECTED) lastOnline = ms;
   const bool needSetup = apMode && WiFi.status() != WL_CONNECTED && (!s.ssid.length() || ms - lastOnline > 120000UL);
 
-  const int view = activeView(s);
+  // A turn of the tide or a big tide borrows the right screen for a while.
+  static Moment moment = MOMENT_NONE;
+  static uint32_t momentChecked = 0;
+  if (force || ms - momentChecked >= 5000UL) {
+    momentChecked = ms;
+    xSemaphoreTake(guard, portMAX_DELAY);
+    moment = s.moments && now > 1700000000 ? momentOf(conditions, now) : MOMENT_NONE;
+    xSemaphoreGive(guard);
+  }
+  const int view = moment ? (int)VIEW_MOMENT : activeView(s);
   // Moving pictures refresh quickly; still ones only when something changes.
   const uint32_t every = s.motion ? 180UL : 20000UL;
   const bool drawRightNow = force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
@@ -720,8 +802,16 @@ static void updateScreens() {
     dawn = rise ? sunCrossing(rise - 3 * 3600, s.lat, s.lon, -6, true) : 0;
     dusk = sunset ? sunCrossing(sunset - 600, s.lat, s.lon, -6, false) : 0;
   }
+  // Searching a week of tides takes a moment, so it is done once a minute.
+  static GoWindow windows[2];
+  static uint32_t searched = 0;
+  if (view == VIEW_GO && now > 1700000000 && (force || view != lastView || !searched || ms - searched > 60000UL)) {
+    searched = ms ? ms : 1;
+    for (int i = 0; i < 2; i++) windows[i] = s.go[i].on ? findWindow(c, s.go[i], s.units, now, s.lat, s.lon) : GoWindow();
+  }
   Frame f;
   f.s = &s; f.d = &c; f.now = now; f.ms = s.motion ? (ms ? ms : 1) : 0;
+  f.go[0] = windows[0]; f.go[1] = windows[1]; f.moment = moment;
   f.dawn = dawn; f.rise = rise; f.set = sunset; f.dusk = dusk;
   if (drawLeftNow) {
     lastLeft = ms; lastSecond = now;
