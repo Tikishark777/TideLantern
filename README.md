@@ -6,6 +6,13 @@ It runs on an ESP32 with two round 1.28 inch displays, and you set it up from yo
 
 **[Install it from your browser](https://tikishark777.github.io/TideLantern/)**
 
+## The clock faces
+
+- **Living harbor:** the sky follows your sunrise, sunset and weather, the lighthouse sweeps at night, and the water rises with the tide
+- **Tide dial:** the next twelve hours of tide wrap around the rim, with high and low water marked
+- **Ship's clock:** a brass analog clock with a small tide hand that points to high or low
+- **Simple:** large time, date, weather and the next tide
+
 ## What it shows
 
 Pick one view for the right screen, or tick several and let it rotate through them.
@@ -22,7 +29,7 @@ Pick one view for the right screen, or tick several and let it rotate through th
 Also:
 
 - Water, boat, waves, stars and a crab that move (you can turn animation off)
-- Three looks for each screen: Classic, Coastal and Minimal
+- Full color, amber lantern or night red for both screens
 - Feet or meters, 12 or 24 hour time, four date styles
 - Night mode that dims or blanks both screens between times you choose
 - Screen alignment, to straighten either picture by up to 10 degrees if a display sits crooked
