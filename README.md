@@ -78,7 +78,7 @@ Both displays share the same SCL and SDA pins. Each has its own RES, DC and CS p
 
 ## The case (optional)
 
-The software runs on the bare boards, so any housing will do. I designed the TikiShark clock case to hold them: one body with swappable faceplates, including a TideLantern plate. The plates come thin or thick, in one color or three, so pick whichever you like. It will be on MakerWorld.
+The software runs on the bare boards, so any housing will do. I designed the TikiShark clock case to hold them: one body with swappable faceplates, including a TideLantern plate. The plates come thin or thick, in one color or three, so pick whichever you like. [Get the case free on MakerWorld](https://makerworld.com/en/models/3955491-esp32-dual-display-desk-clock-swappable-faceplate).
 
 ![The TikiShark clock case with the TideLantern faceplate (render)](case.png)
 
@@ -120,6 +120,10 @@ The project uses PlatformIO. `pio run -e esp32dev` builds it. Pushing to `main` 
 ## Data and privacy
 
 Tides come from [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/), weather and marine forecasts from [Open-Meteo](https://open-meteo.com/), and place search from [OpenStreetMap](https://www.openstreetmap.org/copyright) (Nominatim). Your location is sent to those services to fetch the data. The downloads are encrypted but the servers' certificates are not checked. The settings page is meant for your home network, so don't expose it to the internet.
+
+## More TikiShark clocks
+
+See [github.com/Tikishark777](https://github.com/Tikishark777) for my clocks, with many more to come.
 
 ## Credits and license
 
